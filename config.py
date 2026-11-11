@@ -70,6 +70,9 @@ class Config:
     # 第二阶段LSTM的warm-start权重路径（可选；留空则随机初始化）。
     # 从旧的hard锚权重继续训练时用 strict=False 载入，gate_head 保持近恒等初始化。
     init_lstm_from: str = ""
+    # 第一阶段Transformer的预训练初始化路径（可选；留空则随机初始化）。
+    # 各版本共用同一Transformer，设置后用它做初始权重并继续训练/微调（缩短训练）。
+    init_transformer_from: str = ""
     # 扰动训练（方案一，与门控软锚配合）：仅在训练集融合时给累计Ah注入偏置，label保持作者SOC，
     # 让模型学会用V/I/T纠正被污染的Ah；验证/测试不注入（保持干净）。
     perturb_train: bool = True
@@ -153,6 +156,11 @@ class Config:
             if not warm.is_absolute():
                 warm = (ROOT / warm).resolve()
             self.init_lstm_from = str(warm)
+        if self.init_transformer_from:
+            warm_t = Path(self.init_transformer_from)
+            if not warm_t.is_absolute():
+                warm_t = (ROOT / warm_t).resolve()
+            self.init_transformer_from = str(warm_t)
         if self.sample_interval_s <= 0:
             raise ValueError("sample_interval_s必须为正")
         if self.max_parking_seconds < 0:
