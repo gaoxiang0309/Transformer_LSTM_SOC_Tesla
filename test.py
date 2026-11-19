@@ -89,6 +89,8 @@ def run(args):
         history_window_seconds=cfg.history_window_seconds,
         use_load_stats=cfg.use_load_stats,
         load_stats_window_seconds=cfg.load_stats_window_seconds,
+        use_temp_stats=cfg.use_temp_stats,
+        temp_stats_window_seconds=cfg.temp_stats_window_seconds,
         stride=cfg.eval_stride,
         first_valid_local_target=cfg.long_window + cfg.short_window - 2,
         sequence_names=[s.name for s in sequences],

@@ -182,6 +182,42 @@ class PipelineTests(unittest.TestCase):
         )[0]
         np.testing.assert_array_equal(fused.x[:10, 8:10], changed.x[:10, 8:10])
 
+    def test_temperature_statistics_are_causal_and_appended(self):
+        """温度均值和温度偏差只使用当前及过去数据，并追加两列。"""
+        cfg = Config(use_temp_stats=True).smoke_config()
+        n = 40
+        x = np.zeros((n, cfg.input_features), dtype="float32")
+        raw_temperature = np.arange(n, dtype="float64")
+        x[:, 2] = ((raw_temperature - cfg.temperature_norm_low) /
+                   (cfg.temperature_norm_high - cfg.temperature_norm_low)).astype("float32")
+        y = np.linspace(0.0, 1.0, n, dtype="float32")
+        sequence = Sequence("temp_stats", x, y)
+
+        class Dummy(torch.nn.Module):
+            """返回固定q，避免测试依赖模型权重。"""
+
+            def forward(self, values):
+                return torch.zeros(values.shape[0])
+
+        fused = make_fused_sequences(Dummy(), [sequence], cfg, torch.device("cpu"))[0]
+        self.assertEqual(fused.x.shape[1], cfg.lstm_input_features)
+        self.assertEqual(fused.x.shape[1], 10)
+        temperature_span = cfg.temperature_norm_high - cfg.temperature_norm_low
+        expected_mean = (7.5 - cfg.temperature_norm_low) / temperature_span
+        expected_deviation = 7.5 / temperature_span
+        np.testing.assert_allclose(
+            fused.x[0, 8:10],
+            np.asarray([expected_mean, expected_deviation], dtype="float32"),
+            rtol=0,
+            atol=1e-6,
+        )
+        altered = x.copy()
+        altered[25:, 2] = 100.0
+        changed = make_fused_sequences(
+            Dummy(), [Sequence("temp_stats_changed", altered, y)], cfg, torch.device("cpu")
+        )[0]
+        np.testing.assert_array_equal(fused.x[:10, 8:10], changed.x[:10, 8:10])
+
     def test_lstm_input_expansion_preserves_old_weights(self):
         """新增历史统计列时，旧LSTM输入投影的已有列仍能warm-start。"""
         old_cfg = Config().smoke_config()

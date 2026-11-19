@@ -13,6 +13,8 @@
 
 实验四在q_Ah控制组基础上追加60秒负载统计 `[I_rms_60,I_pos_ratio_60]`，输入维度变为10，Transformer仍复用q_Ah控制组权重。
 
+实验五在q_Ah控制组基础上追加60秒温度统计 `[T_mean_60,T_dev_60]`，输入维度变为10，Transformer仍复用q_Ah控制组权重。
+
 ## 1. 本轮任务边界（对齐《BIT_SOC_数据窗口与状态划分》）
 
 | 决策 | 本项目的做法 |
@@ -157,6 +159,16 @@ python tools/run_exp4_evaluation.py --device cuda:0
 ```
 
 一键评价结果写入 `run/train/exp_batch4_qah_loadstats60/analysis/exp4_evaluation/`。已有完整权重时会复用权重，重复评价会自动使用新的带序号子目录。
+
+## 实验五 60秒温度历史特征
+
+配置 `configs/exp_batch5_qah_tempstats60.json` 在 q_Ah 控制组基础上追加 `T_mean_60` 和 `T_dev_60`。Transformer继续复用q_Ah控制组权重，旧LSTM的前8列通过输入投影扩展warm-start，新增2列使用当前模型初始化。
+
+```bash
+python tools/run_exp5_evaluation.py --device cuda:0
+```
+
+实验五的一键评价结果写入 `run/train/exp_batch5_qah_tempstats60/analysis/exp5_evaluation/`。特征公式和完整输出结构见 [`docs/实验五_温度历史特征.md`](docs/实验五_温度历史特征.md)。
 
 ## 8. 正式训练、测试、绘图
 

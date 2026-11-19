@@ -267,6 +267,30 @@ def _load_statistics(values, window, current_low, current_high):
     return np.column_stack([rms, positive_ratio]).astype(np.float32)
 
 
+def _temperature_normalization_bounds(cfg):
+    """读取训练侧温度归一化边界，缺少manifest时使用配置快照中的边界。"""
+    manifest_path = Path(cfg.processed_dir) / "manifest.json"
+    if manifest_path.exists():
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        low = float(manifest["normalization"]["low"][2])
+        high = float(manifest["normalization"]["high"][2])
+        return low, high
+    return float(cfg.temperature_norm_low), float(cfg.temperature_norm_high)
+
+
+def _temperature_statistics(values, window, temperature_low, temperature_high):
+    """返回归一化的温度因果均值和当前温度偏差。"""
+    if values.shape[1] < 3:
+        raise ValueError("温度统计特征需要至少包含V、I和T三列")
+    temperature = values[:, 2].astype(np.float64)
+    temperature = temperature * (temperature_high - temperature_low) + temperature_low
+    span = temperature_high - temperature_low
+    mean_c = _rolling_mean(temperature, window)
+    mean_feature = (mean_c - temperature_low) / span
+    deviation_feature = (temperature - mean_c) / span
+    return np.column_stack([mean_feature, deviation_feature]).astype(np.float32)
+
+
 def _perturb_ah(x, cfg, rng):
     """给输入第3列(Ah)注入 step/ramp 偏置并重归一化；V/I/T 与标签不变。
 
@@ -301,6 +325,7 @@ def make_fused_sequences(transformer, sequences, cfg, device, cache_dir=None, ch
     ΔAh在完整序列上计算后再裁去Transformer预热前缀，避免边界处丢失已有历史。
     历史统计在完整序列上计算，追加列为[V_mean,I_mean,V_dev,I_dev]。
     负载统计在完整序列上计算，追加列为[I_rms_60,I_pos_ratio_60]。
+    温度统计在完整序列上计算，追加列为[T_mean_60,T_dev_60]。
     perturb=True时仅对训练集输入注入Ah偏置，label保持干净。
     """
     transformer.to(device).eval()
@@ -309,6 +334,9 @@ def make_fused_sequences(transformer, sequences, cfg, device, cache_dir=None, ch
     rng = np.random.default_rng(cfg.perturb_seed or cfg.seed)
     current_bounds = (
         _current_normalization_bounds(cfg) if cfg.use_load_stats else None
+    )
+    temperature_bounds = (
+        _temperature_normalization_bounds(cfg) if cfg.use_temp_stats else None
     )
     result = []
     skipped = []
@@ -361,6 +389,15 @@ def make_fused_sequences(transformer, sequences, cfg, device, cache_dir=None, ch
                 current_high,
             )
             x = np.column_stack([x, load_full[first:]]).astype("float32")
+        if cfg.use_temp_stats:
+            temperature_low, temperature_high = temperature_bounds
+            temperature_full = _temperature_statistics(
+                seq.x,
+                cfg.temp_stats_window,
+                temperature_low,
+                temperature_high,
+            )
+            x = np.column_stack([x, temperature_full[first:]]).astype("float32")
         if x.shape[1] != cfg.lstm_input_features:
             raise ValueError(
                 f"融合特征列数{x.shape[1]}与lstm_input_features={cfg.lstm_input_features}不一致"
@@ -385,6 +422,8 @@ def make_fused_sequences(transformer, sequences, cfg, device, cache_dir=None, ch
                 history_window=np.asarray(cfg.history_window),
                 use_load_stats=np.asarray(cfg.use_load_stats),
                 load_stats_window=np.asarray(cfg.load_stats_window),
+                use_temp_stats=np.asarray(cfg.use_temp_stats),
+                temp_stats_window=np.asarray(cfg.temp_stats_window),
             )
     if skipped:
         print("因长窗口历史不足而跳过：", skipped, flush=True)

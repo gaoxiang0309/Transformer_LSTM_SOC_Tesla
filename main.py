@@ -82,6 +82,8 @@ def run(args):
             history_window_seconds=cfg.history_window_seconds,
             use_load_stats=cfg.use_load_stats,
             load_stats_window_seconds=cfg.load_stats_window_seconds,
+            use_temp_stats=cfg.use_temp_stats,
+            temp_stats_window_seconds=cfg.temp_stats_window_seconds,
             window_seconds=dict(
                 long=cfg.long_window_seconds, short=cfg.short_window_seconds
             ),
@@ -165,7 +167,9 @@ def run(args):
                 Path(cfg.init_lstm_from),
                 device,
                 strict=False,
-                allow_input_expansion=cfg.use_history_stats or cfg.use_load_stats,
+                allow_input_expansion=(
+                    cfg.use_history_stats or cfg.use_load_stats or cfg.use_temp_stats
+                ),
             )
         train_dataset = WindowDataset(fused_train, cfg.short_window, cfg.train_stride)
         validation_dataset = WindowDataset(fused_val, cfg.short_window, cfg.eval_stride)

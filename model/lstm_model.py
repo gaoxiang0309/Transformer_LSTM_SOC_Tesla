@@ -1,6 +1,6 @@
 """第二阶段模型：用短窗口估计当前SOC（物理锚 + 可学习混合/门控残差）。
 
-输入[B,K,F]的列依次为V、I、T、Ah、q，以及物理锚anchor、短/长窗ΔAh、历史统计和负载统计（按配置拼接）。
+输入[B,K,F]的列依次为V、I、T、Ah、q，以及物理锚anchor、短/长窗ΔAh、历史统计、负载统计和温度统计（按配置拼接）。
 物理锚的使用方式由 cfg.anchor_mode 决定：
   hard = SOC = anchor + residual（锚权重恒为1，旧版）
   soft = SOC = residual（锚只作为输入特征）

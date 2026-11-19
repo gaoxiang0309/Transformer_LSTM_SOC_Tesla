@@ -49,3 +49,8 @@ python tools/evaluate_ramp_robustness.py --run run/train/exp_batch4_qah_loadstat
 #    自动处理训练、clean测试、q_Ah控制组ramp、实验四ramp和配对比较。
 #    全部评价输出写入run/train/exp_batch4_qah_loadstats60/analysis/exp4_evaluation/。
 python tools/run_exp4_evaluation.py --device cuda:0
+
+# 10) 实验五一键评价
+#     q_Ah控制组 + 60秒温度均值与温度偏差特征。
+#     全部评价输出写入run/train/exp_batch5_qah_tempstats60/analysis/exp5_evaluation/。
+python tools/run_exp5_evaluation.py --device cuda:0

@@ -107,7 +107,14 @@ class Config:
     # 当前通道的训练侧归一化范围。运行时优先从manifest读取，默认值对应现有processed数据。
     current_norm_low: float = -9.226896409988404
     current_norm_high: float = 7.542119511222679
-    # LSTM输入维度 = 输入特征 + q + (锚) + (2个ΔAh) + (4个历史统计) + (2个负载统计)，由validate()派生。
+    # 实验五的温度统计，追加T_mean和T_dev两个因果特征。
+    use_temp_stats: bool = False
+    temp_stats_window_seconds: float = 60.0
+    temp_stats_window: int = 60
+    # 温度通道的训练侧归一化范围。运行时优先从manifest读取。
+    temperature_norm_low: float = -20.17799949645996
+    temperature_norm_high: float = 44.606542231748925
+    # LSTM输入维度 = 输入特征 + q + (锚) + (2个ΔAh) + (4个历史统计) + (2个负载统计) + (2个温度统计)。
     lstm_input_features: int = 0
     # 归一化只在训练划分上拟合。
     # robust_minmax：每通道p0.01–p99.99截断后min-max到[0,1]；
@@ -217,6 +224,10 @@ class Config:
             raise ValueError("load_stats_window_seconds必须为正")
         if self.current_norm_high <= self.current_norm_low:
             raise ValueError("current_norm_high必须大于current_norm_low")
+        if self.temp_stats_window_seconds <= 0:
+            raise ValueError("temp_stats_window_seconds必须为正")
+        if self.temperature_norm_high <= self.temperature_norm_low:
+            raise ValueError("temperature_norm_high必须大于temperature_norm_low")
         # LSTM基础输入特征数由是否启用安时积分决定：3=[V,I,T]，4=[V,I,T,Ah]。
         self.input_features = 4 if self.use_ah_feature else 3
         # Transformer可以单独少读Ah，但不能读取基础输入之外的列。
@@ -234,6 +245,7 @@ class Config:
             + (2 if self.use_delta_ah else 0)
             + (4 if self.use_history_stats else 0)
             + (2 if self.use_load_stats else 0)
+            + (2 if self.use_temp_stats else 0)
         )
         # 窗口按秒定义：点数 = 秒数 / 采样间隔，四舍五入到整数点。
         self.long_window = max(1, int(round(self.long_window_seconds / self.sample_interval_s)))
@@ -243,6 +255,9 @@ class Config:
         )
         self.load_stats_window = max(
             1, int(round(self.load_stats_window_seconds / self.sample_interval_s))
+        )
+        self.temp_stats_window = max(
+            1, int(round(self.temp_stats_window_seconds / self.sample_interval_s))
         )
         if not (1 <= self.short_window < self.long_window):
             raise ValueError("需要 1 <= short_window < long_window")
