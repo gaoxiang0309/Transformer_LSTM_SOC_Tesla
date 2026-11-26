@@ -48,8 +48,8 @@ def run(args):
     if not manifest_path.exists():
         raise FileNotFoundError("先运行 prepare_data.py，见README")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    if manifest["boundary_status"] != "source_file":
-        raise ValueError("Tesla数据应为source_file边界；请重新运行prepare_data.py")
+    if manifest["boundary_status"] != "access_episode":
+        raise ValueError("未知初始 SOC 数据应为 access_episode 边界；请运行 prepare_unknown_soc.py")
     seed_everything(cfg.seed)
     device = get_device(cfg.device)
     # 第三步：新建实验目录或接续已有实验，保存配置、环境和数据校验值。
@@ -72,6 +72,9 @@ def run(args):
             gpu=torch.cuda.get_device_name(device) if device.type == "cuda" else None,
             manifest_sha256=data_sha,
             boundary_status=manifest["boundary_status"],
+            feature_set="vit_ah" if cfg.use_ah_feature else "vit",
+            source_mode=manifest.get("source_mode"),
+            information_boundary=manifest.get("information_boundary"),
             state_filter=manifest.get("state_filter"),
             sampling_interval_s=cfg.sample_interval_s,
             window_seconds=dict(
@@ -88,6 +91,8 @@ def run(args):
         device,
         "| BOUNDARY:",
         manifest["boundary_status"],
+        "| FEATURES:",
+        "vit_ah" if cfg.use_ah_feature else "vit",
         "| STATE:",
         manifest.get("state_filter"),
         "| SMOKE:",

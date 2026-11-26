@@ -60,6 +60,9 @@ def run(args):
     metadata = dict(
         smoke=cfg.smoke,
         boundary_status=environment["boundary_status"],
+        feature_set=environment.get("feature_set"),
+        source_mode=environment.get("source_mode"),
+        information_boundary=environment.get("information_boundary"),
         state_filter=environment.get("state_filter"),
         sampling_interval_s=environment.get("sampling_interval_s"),
         window_seconds=environment.get("window_seconds"),

@@ -251,7 +251,8 @@ def make_fused_sequences(transformer, sequences, cfg, device, cache_dir=None, ch
             capacity = _capacity_for_sequence(sequence.name, cfg)
             scale = cfg.capacity_ah / capacity
             coulomb = scale * ah_raw
-            # 用段首q反推段首SOC，再沿Ah累计给出整段物理锚。
+            # access_episode 下 q[0] 是接入点后首个有效初估，用它反推接入点 SOC，
+            # 再沿局部 Ah 累计给出整段物理锚（局部 Ah[0]=0，故 coulomb[0]=0）。
             anchor = (float(q[0]) - float(coulomb[0])) + coulomb
             x = np.column_stack([x, anchor]).astype("float32")
         if cfg.use_delta_ah:
@@ -268,8 +269,19 @@ def make_fused_sequences(transformer, sequences, cfg, device, cache_dir=None, ch
                 f"融合特征列数{x.shape[1]}与lstm_input_features={cfg.lstm_input_features}不一致"
             )
         # offset记录裁切前的原行号，便于最后把预测映射回原记录。
+        # 未知初始 SOC：把接入点信息（elapsed_s/source_rows/access_*）一并传给融合序列。
         fused = Sequence(
-            sequence.name, x, sequence.y[first:].copy(), sequence.offset + first, sequence.source
+            sequence.name,
+            x,
+            sequence.y[first:].copy(),
+            sequence.offset + first,
+            sequence.source,
+            None if sequence.elapsed_s is None else sequence.elapsed_s[first:].copy(),
+            None if sequence.source_rows is None else sequence.source_rows[first:].copy(),
+            sequence.access_start_row,
+            sequence.access_soc,
+            sequence.temperature,
+            sequence.kind,
         )
         result.append(fused)
         if cache_dir:

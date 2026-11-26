@@ -20,7 +20,9 @@ class Config:
     source_dir: str = str(
         ROOT.parent / "公开数据集" / "Tesla_Model3_2170" / "解压数据与工具"
     )
-    processed_dir: str = str(ROOT / "data" / "processed")
+    processed_dir: str = str(ROOT / "data" / "unknown_soc_vit_ah")
+    # 无 SciPy 环境时的回退源：旧项目已清洗的 1 Hz source_file 数据。
+    legacy_processed_dir: str = str(ROOT / "data" / "processed")
     run_dir: str = str(ROOT / "run" / "train")
     seed: int = 42
     device: str = "auto"
@@ -39,6 +41,11 @@ class Config:
     # 原始文件并非严格1 Hz（个别文件有亚秒级重复突发）；按Time重采样到约1 Hz，
     # 相邻保留点时间差超过该秒数时切开，不跨缺口构窗（0表示不切）。
     max_gap_seconds: float = 60.0
+    # 未知初始 SOC 冷启动：每个 episode 从一个接入时刻开始，接入前历史禁止，
+    # 局部 Ah 从接入点归零（access_episode 边界）。
+    access_fractions: list = field(default_factory=lambda: [0.2, 0.5, 0.8])
+    min_episode_tail_seconds: float = 600.0
+    roster_seed: int = 20261118
     # 安时积分特征：把 ∫I dt / 额定容量 作为第4个输入通道，输入变为 [V, I, T, Ah]。
     # 该特征只由电流积分得到，不读取真实SOC；每条序列从0开始积分。
     use_ah_feature: bool = True
@@ -75,9 +82,9 @@ class Config:
     # 第一阶段Transformer的预训练初始化路径（可选；留空则随机初始化）。
     # 各版本共用同一Transformer（T MAE 均1.298），设置后用它做初始权重并继续训练/微调（缩短训练）。
     init_transformer_from: str = ""
-    # 扰动训练（方案一，与门控软锚配合）：仅在训练集融合时给累计Ah注入偏置，label保持作者SOC，
-    # 让模型学会用V/I/T纠正被污染的Ah；验证/测试不注入（保持干净）。
-    perturb_train: bool = True
+    # 扰动训练（方案一，纠偏方向）：未知初始 SOC 主线已明确关闭，默认不注入。
+    # 仅在训练集融合时给累计Ah注入偏置，label保持作者SOC，让模型学会用V/I/T纠正被污染的Ah。
+    perturb_train: bool = False
     perturb_mode: str = "ramp"  # ramp=电流零偏(带温漂)；step=固定Ah偏移
     perturb_amp: float = 0.05  # ramp：基础电流零偏幅值(A, ±)；step：Ah比例幅值(±)
     perturb_tc: float = 0.001  # ramp：温漂系数(A/℃)，b(t)=b0+tc·(T−25℃)
@@ -145,7 +152,7 @@ class Config:
 
     def validate(self):
         """统一路径、由秒换算窗口点数并检查参数约束，返回当前配置对象。"""
-        for name in ("source_dir", "processed_dir", "run_dir"):
+        for name in ("source_dir", "processed_dir", "run_dir", "legacy_processed_dir"):
             # getattr按字符串取属性；例如name为source_dir时，取出self.source_dir。
             path = Path(getattr(self, name))
             # 相对路径始终相对于项目，而不是命令行当前目录。
@@ -170,6 +177,10 @@ class Config:
             raise ValueError("max_parking_seconds不能为负")
         if self.max_gap_seconds < 0:
             raise ValueError("max_gap_seconds不能为负")
+        if self.min_episode_tail_seconds <= 0:
+            raise ValueError("min_episode_tail_seconds必须为正")
+        if not self.access_fractions or not all(0 < value < 1 for value in self.access_fractions):
+            raise ValueError("access_fractions必须为(0,1)内的比例")
         if self.capacity_ah <= 0:
             raise ValueError("capacity_ah必须为正")
         if self.ah_norm_high <= self.ah_norm_low:
